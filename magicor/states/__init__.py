@@ -5,6 +5,7 @@ Copyright 2006  Peter Gebauer. Licensed as Public Domain.
 (see LICENSE for more info)
 """
 
+import pygame
 from pygame.locals import *
 
 from magicor import Controls, State, Text, gamepad, keys
@@ -113,6 +114,95 @@ class MenuState(BaseState):
             else:
                 self.setNext(None)
         self.controls.clear()
+
+
+class ChoicePrompt:
+    """
+    A band across the screen with a few lines of text and a row of choices
+    under them: the arrows move between the choices, start or action picks
+    one. The state showing it calls control() and draw() every frame.
+    """
+
+    PADDING = 12
+
+    def __init__(self, screen, choices, choice=None):
+        self.screen = screen
+        self.choices = choices
+        self.choice = choice if choice in choices else choices[0]
+        self.resources = getResources()
+        self.activeFont = self.resources["fonts/info"]
+        self.inactiveFont = self.resources["fonts/info-inactive"]
+        self.text = Text(screen, self.activeFont)
+        self.chosen = False
+        self.resources.playSound("samples/menu")
+
+    def lines(self):
+        """The text above the choices."""
+        return []
+
+    def control(self, controls):
+        """Handle input; returns True once a choice is made."""
+        if self.chosen:
+            return False
+        if controls.left or controls.right or controls.up or controls.down:
+            i = self.choices.index(self.choice)
+            self.choice = self.choices[(i + 1) % len(self.choices)]
+            self.resources.playSound("samples/menu")
+        elif controls.start or controls.action:
+            self.chosen = True
+            self.resources.playSound("samples/start")
+        controls.clear()
+        return self.chosen
+
+    def draw(self):
+        screen = self.screen
+        line = self.text.height
+        gap = line // 2
+        lines = self.lines()
+        height = line * (len(lines) + 1) + gap + self.PADDING * 2
+        top = (screen.get_height() - height) // 2
+        band = pygame.Surface((screen.get_width(), height))
+        band.fill(0)
+        band.set_alpha(192)
+        screen.blit(band, (0, top))
+        middle = screen.get_width() // 2
+        y = top + self.PADDING
+        self.text.font = self.activeFont
+        for text in lines:
+            self.text.draw(text, middle - self.text.getWidth(text) // 2, y, False)
+            y += line
+        y += gap
+        spacing = self.text.width * 4
+        widths = [self.text.getWidth(c) for c in self.choices]
+        x = middle - (sum(widths) + spacing * (len(widths) - 1)) // 2
+        for choice, width in zip(self.choices, widths):
+            self.text.font = (
+                self.activeFont if choice == self.choice else self.inactiveFont
+            )
+            self.text.draw(choice, x, y, False)
+            x += width + spacing
+
+
+class QuitPrompt(ChoicePrompt):
+    """Asks before quitting the game; escape is the same as "no"."""
+
+    def __init__(self, screen):
+        ChoicePrompt.__init__(self, screen, ("yes", "no"), "no")
+
+    def lines(self):
+        return ["quit magicor?"]
+
+    def control(self, controls):
+        if not self.chosen and controls.escape:
+            self.choice = "no"
+            self.chosen = True
+            self.resources.playSound("samples/menu")
+            controls.clear()
+            return True
+        return ChoicePrompt.control(self, controls)
+
+    def quitting(self):
+        return self.chosen and self.choice == "yes"
 
 
 class ErrorState(BaseState):

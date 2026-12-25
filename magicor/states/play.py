@@ -10,6 +10,7 @@ import warnings
 
 import pygame
 
+import magicor
 from magicor import Text, set_group
 from magicor.resources import ResourceNotFound
 from magicor.sprites import AnimationGroup
@@ -21,7 +22,13 @@ from magicor.sprites.misc import Direction
 from magicor.sprites.player import Player
 from magicor.sprites.stones import Ball
 from magicor.sprites.world import Lava, Trapola, Tube
-from magicor.states import BaseState, ErrorState, MenuState
+from magicor.states import (
+    BaseState,
+    ChoicePrompt,
+    ErrorState,
+    MenuState,
+    QuitPrompt,
+)
 from magicor.states.options import MainOptionsState
 
 
@@ -33,6 +40,7 @@ class PlayMenuState(MenuState):
             data,
             screen,
             [
+                ("continue", None),  # first, so start twice resumes
                 (
                     "retry",
                     PlayState,
@@ -45,9 +53,11 @@ class PlayMenuState(MenuState):
                 ),
                 ("options", MainOptionsState, config, data, screen, self),
                 ("level selection", play.previous, config, data, screen),
-                ("quit", None),
             ],
         )
+        if not magicor.IN_BROWSER:  # a browser tab can't quit
+            self.selectors.append(("quit", None))
+        self.quitPrompt = None
         self.play = play
         self.source = pygame.Surface(self.screen.get_size())
         self.source.blit(self.screen, (0, 0))
@@ -58,16 +68,33 @@ class PlayMenuState(MenuState):
         self.resources.playSound("samples/menu")
 
     def control(self):
-        if self.controls.escape:
+        if self.quitPrompt:
+            if self.quitPrompt.control(self.controls):
+                if self.quitPrompt.quitting():
+                    self.setNext(None)
+                else:
+                    self.quitPrompt = None
+            return
+        chosen = self.selectors[self.selected][0]
+        picked = self.controls.start or self.controls.action
+        if self.controls.escape or (picked and chosen == "continue"):
             self.play.setNext(self.play)
             self.setNext(self.play)
             self.controls.clear()
+            return
+        if picked and chosen == "quit":
+            self.quitPrompt = QuitPrompt(self.screen)
+            self.controls.clear()
+            return
         MenuState.control(self)
 
     def run(self):
         self.control()
         self.screen.blit(self.source, (0, 0))
-        self.renderMenu(200)
+        if self.quitPrompt:
+            self.quitPrompt.draw()
+        else:
+            self.renderMenu(200)
 
     def next(self):
         return self._next
@@ -438,7 +465,9 @@ class PlayState(BaseState):
         )
 
     def control(self):
-        if self.controls.escape:
+        # Escape, or start like on old consoles (not while the level-complete
+        # prompt is up: there start picks next or retry).
+        if self.controls.escape or (self.controls.start and not self.complete):
             self.setNext(PlayMenuState(self.config, self.data, self.screen, self))
             self.controls.clear()
         elif self.complete:
@@ -553,15 +582,13 @@ def formatTime(seconds):
     return "%ds" % seconds
 
 
-class LevelComplete:
+class LevelComplete(ChoicePrompt):
     """
-    The prompt after completing a level: a band across the screen with the
-    time and a choice of the next level or another try. Defaults to what
-    was chosen last time this session.
+    The prompt after completing a level: the time, and a choice of the next
+    level or another try. Defaults to what was chosen last time this session.
     """
 
     CHOICES = ("next", "retry")
-    PADDING = 12
 
     def __init__(self, play):
         self.play = play
@@ -573,66 +600,21 @@ class LevelComplete:
         self.best = self.time if self.newBest else previous
         config[key] = self.best
         config.saveFile()
-        self.choice = play.data.afterLevel
-        if self.choice not in self.CHOICES:
-            self.choice = "next"
-        resources = play.resources
-        self.activeFont = resources["fonts/info"]
-        self.inactiveFont = resources["fonts/info-inactive"]
-        self.text = Text(play.screen, self.activeFont)
-        self.chosen = False
-        resources.playSound("samples/menu")
+        ChoicePrompt.__init__(self, play.screen, self.CHOICES, play.data.afterLevel)
 
     def lines(self):
         """The text above the choices, fitted to the screen width."""
         time = "time %s" % formatTime(self.time)
         best = "a new best!" if self.newBest else "best %s" % formatTime(self.best)
         lines = ["level complete!"]
-        if self.text.getWidth(time + ", " + best) <= self.play.screen.get_width():
+        if self.text.getWidth(time + ", " + best) <= self.screen.get_width():
             lines.append(time + ", " + best)
         else:
             lines += [time, best]
         return lines
 
     def control(self, controls):
-        """Handle input; returns True once a choice is made."""
-        if self.chosen:
-            return False
-        if controls.left or controls.right or controls.up or controls.down:
-            i = self.CHOICES.index(self.choice)
-            self.choice = self.CHOICES[(i + 1) % len(self.CHOICES)]
-            self.play.resources.playSound("samples/menu")
-        elif controls.start or controls.action:
-            self.chosen = True
+        if ChoicePrompt.control(self, controls):
             self.play.data.afterLevel = self.choice
-            self.play.resources.playSound("samples/start")
-        controls.clear()
-        return self.chosen
-
-    def draw(self):
-        screen = self.play.screen
-        line = self.text.height
-        gap = line // 2
-        lines = self.lines()
-        height = line * (len(lines) + 1) + gap + self.PADDING * 2
-        top = (screen.get_height() - height) // 2
-        band = pygame.Surface((screen.get_width(), height))
-        band.fill(0)
-        band.set_alpha(192)
-        screen.blit(band, (0, top))
-        middle = screen.get_width() // 2
-        y = top + self.PADDING
-        self.text.font = self.activeFont
-        for text in lines:
-            self.text.draw(text, middle - self.text.getWidth(text) // 2, y, False)
-            y += line
-        y += gap
-        spacing = self.text.width * 4
-        widths = [self.text.getWidth(c) for c in self.CHOICES]
-        x = middle - (sum(widths) + spacing * (len(widths) - 1)) // 2
-        for choice, width in zip(self.CHOICES, widths):
-            self.text.font = (
-                self.activeFont if choice == self.choice else self.inactiveFont
-            )
-            self.text.draw(choice, x, y, False)
-            x += width + spacing
+            return True
+        return False

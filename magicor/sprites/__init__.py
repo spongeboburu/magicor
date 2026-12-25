@@ -7,7 +7,7 @@ Copyright 2006  Peter Gebauer. Licensed as Public Domain.
 
 from operator import itemgetter
 
-import pygame.sprite
+import pygame
 
 from magicor import dbgPrint, g_devflags
 from magicor.resources import getResources

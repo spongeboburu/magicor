@@ -8,20 +8,23 @@ Copyright 2006  Peter Gebauer. Licensed as Public Domain.
 (see LICENSE for more info)
 """
 
+import asyncio
 import os
+import sys
 import textwrap
 import warnings
 
 import pygame
-import pygame.image
-import pygame.mixer
-import pygame.sprite
 from pygame.locals import *
 
 from magicor import gamepad, paths
 from magicor.resources import getResources
 
 _CONFIG = None
+# Running in a web browser (the pygbag build): there is no quitting the
+# program, nor a fullscreen of its own.
+IN_BROWSER = sys.platform == "emscripten"
+
 g_groups = {}
 g_printkeys = {}
 g_devflags = {"F5": False, "F6": False, "F7": False, "F8": False}
@@ -94,6 +97,7 @@ class Text:
                 if xx - x >= self.maxWidth:
                     break
             yy += self.height
+        return yy  # below the text
 
 
 class State:
@@ -250,7 +254,9 @@ class GameEngine:
                 config["music"] = 0
         if config.getBool("joystick", True):
             gamepad.init()
-        fullscreen = config.getBool("fullscreen", False) and pygame.FULLSCREEN
+        fullscreen = (
+            config.getBool("fullscreen", False) and not IN_BROWSER and pygame.FULLSCREEN
+        )
         # SCALED keeps the game's 800x600 but lets the window (and
         # fullscreen) scale up on today's much larger displays.
         self.screen = pygame.display.set_mode(
@@ -266,8 +272,8 @@ class GameEngine:
             sound=config.getBool("sound"),
             music=config.getBool("music"),
         )
-        self.resources.soundVol = self.config.getInt("sound_vol")
-        self.resources.musicVol = self.config.getInt("music_vol")
+        self.resources.soundVol = self.config.getInt("sound_vol", 100)
+        self.resources.musicVol = self.config.getInt("music_vol", 100)
         self.clock = pygame.time.Clock()
 
     def handleEvents(self, state, events):
@@ -297,6 +303,12 @@ class GameEngine:
                     f(event)
 
     def start(self, state):
+        """Run the game from this state until it quits."""
+        asyncio.run(self.run(state))
+
+    async def run(self, state):
+        # Async so the same loop runs in a browser (pygbag), which needs
+        # the game to hand control back to it once every frame.
         self.doFrame = True
         while state:
             if self.byFrame:
@@ -307,6 +319,7 @@ class GameEngine:
                 state.run()
                 pygame.display.flip()
             self.clock.tick(25)
+            await asyncio.sleep(0)
             state = state.next()
 
 

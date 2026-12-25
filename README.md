@@ -22,9 +22,17 @@ and the old installers were retired. The level editor still awaits its port.
   <img src="docs/images/screenie-04.jpg" width="32%" alt="A Pompei level: a tower of ice blocks among stone ledges and four fires">
 </p>
 
+<p align="center">
+  <b><a href="https://spongeboburu.github.io/magicor/">Play Magicor in your browser</a></b>
+</p>
+
 ## Playing
 
-You need **Python 3.11 or newer** and **[pygame-ce](https://pyga.me/)**.
+The quickest way to play is **[in your browser](https://spongeboburu.github.io/magicor/)**,
+with nothing to install. Click the page once to start. Settings and best times
+aren't kept between visits there.
+
+To play on your own computer, you need **Python 3.11 or newer** and **[pygame-ce](https://pyga.me/)**.
 
 1. Get the game: clone this repository, or download and unzip it from GitHub
    (*Code → Download ZIP*).
@@ -66,9 +74,10 @@ off the bottom of the screen. Have fun!
 | Arrow keys | Move, climb; navigate menus                     |
 | Space      | Create or destroy ice; select in menus          |
 | Escape     | Game menu (retry, options, level selection)     |
+| Enter      | Game menu too; select in menus                  |
 
-Gamepads work too: d-pad or left stick to move, A for action, Back for the
-game menu.
+Gamepads work too: d-pad or left stick to move, A for action, Start or Back
+for the game menu. All controls can be configured in game.
 
 The [manual](docs/manual.md) explains all the game's elements, options and
 settings files.
@@ -88,6 +97,10 @@ Layout:
 - `magicor/data/`: levels, graphics, music and sound.
 - `magicor/paths.py`: where data and the player's settings are found.
 - `tests/`: headless smoke tests.
+- `tools/build_web.py`: builds the browser version with
+  [pygbag](https://pypi.org/project/pygbag/) (`pip install pygbag`; also needs
+  ffmpeg). Run it to build and serve the game at http://localhost:8000, or add
+  `--build` to only build, into `build/magicor/build/web/`.
 - `docs/`: the manual.
 
 Levels are plain text files in `magicor/data/levels/<theme>/`. Start the game
@@ -102,7 +115,7 @@ Magicor was written in 2006 by Peter Gebauer, for Python 2.4 and pygame 1.7. It
 was first hosted on SourceForge and Gitorious, then moved to GitHub. The
 `original` git tag marks the last Python 2 version, as it was moved here.
 
-- Old SourceForge page: http://magicor.sourceforge.net/
+- Old website (SourceForge, still online): https://magicor.sourceforge.net/
 - Old Gitorious page (defunct): https://gitorious.org/magicor/magicor.git/
 - Old GitHub location (obsolete account): https://github.com/spongebob/magicor
 

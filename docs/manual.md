@@ -137,6 +137,9 @@ with up and down, and start it with action. The selector opens on the level you
 last started, even after you quit the game; the first time, it opens on the
 first level you haven't completed.
 
+To quit, choose **quit** on the title screen or press escape there; the game
+asks first, and escape again (or **no**) stays.
+
 When the last fire is out, the penguin celebrates and the game shows your time
 and your best time for the level. Then choose **next** to go on to the following
 level (after the last level, that is the first one again), or **retry** to play
@@ -148,16 +151,19 @@ the session.
 If the player dies, or falls out of the bottom of the level, the level simply
 starts over.
 
-Press escape during a level to open the game menu:
+Press escape (or enter) during a level to open the game menu:
 
 | Menu entry      | What it does                                         |
 |-----------------|------------------------------------------------------|
+| continue        | Back to the level.                                   |
 | retry           | Restart the level.                                   |
 | options         | Change the options (see [Configuration](#configuration)). |
 | level selection | Back to the level selector.                          |
-| quit            | Quit the game.                                       |
+| quit            | Quit the game, after asking.                         |
 
-Press escape again to close the menu and carry on.
+Press escape again, or choose **continue**, to close the menu and carry on.
+As the menu opens on **continue**, pressing enter (or start on a gamepad) twice
+pauses and resumes.
 
 ## Controls
 
@@ -168,11 +174,11 @@ The default keyboard controls are:
 | Left, right | Walk, turn, push, climb      | Change values                |
 | Up, down    | Enter a tube above or below  | Move up and down             |
 | Space       | Create or destroy ice        | Select or toggle an option   |
-| Enter       | –                            | Select (same as Space)       |
+| Enter       | Open the game menu           | Select (same as Space)       |
 | Escape      | Open or close the game menu  | Go back                      |
 
 With a gamepad, use the d-pad or left stick to move, **A** for action, **Start**
-to select in menus, and **Back** for the game menu. Magicor uses SDL's game
+to select in menus, and **Start** or **Back** for the game menu. Magicor uses SDL's game
 controller support, so most modern gamepads work without any setup; devices SDL
 doesn't recognize as gamepads are ignored.
 

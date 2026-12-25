@@ -165,3 +165,18 @@ def test_resting_triggers_and_drift_do_nothing(engine, pad):
     assert title.selected == 0
     assert not (title.controls.up or title.controls.down)
     pad(FakeController())
+
+
+def test_volumes_default_to_full(engine):
+    """Without sound_vol/music_vol in any config file, sounds and music play
+    at full volume (they used to default to 0: silent for new players)."""
+    from magicor import GameEngine, getConfig
+
+    config = getConfig([str(paths.default_config())])
+    config["music"] = 0
+    config["sound"] = 0
+    config["joystick"] = 0
+    assert "sound_vol" not in config and "music_vol" not in config
+    fresh = GameEngine(config)
+    assert fresh.resources.soundVol == 100
+    assert fresh.resources.musicVol == 100

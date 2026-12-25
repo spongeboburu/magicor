@@ -72,7 +72,8 @@ def require_pygame_ce():
         )
 
 
-def main(argv=None):
+def setup(argv=None):
+    """Read the options and settings; returns the engine and first state."""
     options = parse_args(argv)
     require_pygame_ce()
     paths.migrate_legacy_user_dir()
@@ -91,7 +92,18 @@ def main(argv=None):
     parse_printkeys(options.printkeys)
 
     gameEngine = GameEngine(conf)
-    gameEngine.start(CopyrightNoticeState(conf, None, gameEngine.screen))
+    return gameEngine, CopyrightNoticeState(conf, None, gameEngine.screen)
+
+
+def main(argv=None):
+    gameEngine, state = setup(argv)
+    gameEngine.start(state)
+
+
+async def main_async(argv=None):
+    """The same, for running inside an event loop (the browser build)."""
+    gameEngine, state = setup(argv)
+    await gameEngine.run(state)
 
 
 if __name__ == "__main__":

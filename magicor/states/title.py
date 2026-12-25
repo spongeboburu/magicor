@@ -12,15 +12,16 @@ import warnings
 
 import pygame
 
+import magicor
 from magicor import Text
 from magicor.level import Level
 from magicor.resources import ResourceNotFound, getResources
 from magicor.sprites import AnimationGroup
 from magicor.sprites.decorations import WalkingPenguin
 from magicor.sprites.lights import Sun
-from magicor.states import BaseState, MenuState
+from magicor.states import BaseState, MenuState, QuitPrompt
 from magicor.states.options import MainOptionsState
-from magicor.states.play import PlayState
+from magicor.states.play import PlayState, formatTime
 
 
 class TitleState(MenuState):
@@ -33,9 +34,12 @@ class TitleState(MenuState):
             [
                 ("play", LevelSelectState, config, data, screen),
                 ("Options", MainOptionsState, config, data, screen, self),
-                ("Quit", None),
             ],
         )
+        # A browser tab can't quit, only be closed.
+        if not magicor.IN_BROWSER:
+            self.selectors.append(("Quit", None))
+        self.quitPrompt = None
         self.eyecandy = self.config.getBool("eyecandy")
         self.resources.addResources("sprites/")
         self.angle = 0
@@ -64,8 +68,20 @@ class TitleState(MenuState):
             self.resources.playMusic("music/soft-trance")
 
     def control(self):
-        if self.controls.escape:
-            self.setNext(None)
+        if self.quitPrompt:
+            if self.quitPrompt.control(self.controls):
+                if self.quitPrompt.quitting():
+                    self.setNext(None)
+                else:
+                    self.quitPrompt = None
+            return
+        quit = self.selectors[self.selected][0] == "Quit" and (
+            self.controls.start or self.controls.action
+        )
+        if quit or (self.controls.escape and not magicor.IN_BROWSER):
+            self.quitPrompt = QuitPrompt(self.screen)
+            self.controls.clear()
+            return
         MenuState.control(self)
 
     def run(self):
@@ -106,7 +122,8 @@ class TitleState(MenuState):
                 self.rippleAngle = (self.rippleAngle + 1.5) % 360
             else:
                 self.screen.blit(self.logo, (400 - self.logo.get_width() // 2, 40))
-        self.renderMenu(260, self.screen)
+        if not self.quitPrompt:  # the prompt takes its place
+            self.renderMenu(260, self.screen)
         if self.shutter > 0:
             for y in range(0, 600, 32):
                 for x in range(0, 800, 32):
@@ -120,6 +137,8 @@ class TitleState(MenuState):
                         ),
                     )
             self.shutter -= 1
+        if self.quitPrompt:
+            self.quitPrompt.draw()
 
 
 def findLevels(config):
@@ -156,8 +175,32 @@ def rememberStarted(config, data, level):
     config.saveFile()
 
 
+def smallFont(resources, name, charWidth):
+    """
+    The game's bitmap font smoothly scaled down to charWidth pixels per
+    character (from 32), keeping its proportions. Made once per size.
+    """
+    key = (name, charWidth)
+    if key not in _smallFonts:
+        font = resources[name]
+        chars = len(Text.TEXT_INDEX)
+        height = round(font.get_height() * charWidth * chars / font.get_width())
+        size = (charWidth * chars, height)
+        _smallFonts[key] = pygame.transform.smoothscale(font, size)
+    return _smallFonts[key]
+
+
+_smallFonts = {}
+
+
 class LevelSelectState(BaseState):
-    NUM_OPTIONS = 3
+    # Layout, in screen pixels: the level list down the left with a
+    # scrollbar beside it; on the right the level's preview, with its
+    # credits and description below it.
+    MARGIN = 16
+    CHAR_WIDTH = 18  # the font, scaled down from 32 pixels a character
+    LIST_CHARS = 17  # title, a space and the best time
+    SCROLLBAR = 14  # gap and bar
 
     def __init__(self, config, data, screen):
         BaseState.__init__(self, config, data, screen)
@@ -167,20 +210,25 @@ class LevelSelectState(BaseState):
         self.selected = 0
         self.top = 0
         self.resources.setDefaultTile(self.resources[self.config["default_tile"]])
-        self.scaleAngle = 0
         self.selectDelay = 0
         self.loaded = False
-        self.shadeSurface = pygame.Surface(
-            (screen.get_width(), screen.get_height()), pygame.HWSURFACE, 32
-        )
-        self.shadeSurface.fill(0)
-        self.shadeSurface.set_alpha(64)
         self.renderSurface = pygame.Surface((640, 576), pygame.HWSURFACE, 32)
         self.renderSurface.set_colorkey(0)
-        self.scrollAngle = 0
         self.screen.fill(0)
-        self.rotoAngle = 0
-        self.text = Text(self.screen, self.resources["fonts/info"])
+        self.swayAngle = 0  # the preview's gentle sway (eyecandy)
+        self.activeFont = smallFont(self.resources, "fonts/info", self.CHAR_WIDTH)
+        self.inactiveFont = smallFont(
+            self.resources, "fonts/info-inactive", self.CHAR_WIDTH
+        )
+        self.text = Text(self.screen, self.activeFont)
+        # The right-hand column: the preview fills its width, and the
+        # credits and description wrap within it.
+        self.columnLeft = (
+            2 * self.MARGIN + self.LIST_CHARS * self.text.width + self.SCROLLBAR
+        )
+        self.columnWidth = screen.get_width() - self.MARGIN - self.columnLeft
+        self.previewScale = self.columnWidth / 640.0
+        self.infoText = Text(self.screen, self.activeFont, self.columnWidth)
         self.levels, self.levelPaths = findLevels(config)
         # start possibly at a level never tried
         for i in range(len(self.levels)):
@@ -263,67 +311,86 @@ class LevelSelectState(BaseState):
         else:
             self.control()
         if self.levels:
-            if self.eyecandy:
-                scale = 0.8 + 0.2 * math.sin(math.radians(self.scaleAngle))
-                self.scaleAngle = (self.scaleAngle + 5) % 360
-                sf = pygame.transform.rotozoom(
-                    self.renderSurface,
-                    4 * math.sin(math.radians(self.rotoAngle)),
-                    scale,
-                )
-                sf.set_colorkey(0)
-                self.screen.blit(
-                    sf,
-                    (
-                        int(self.screen.get_width() // 2 - 320 * scale),
-                        int(self.screen.get_height() // 2 - 288 * scale),
-                    ),
-                )
-                self.rotoAngle = (self.rotoAngle + 1) % 360
-                self.screen.blit(self.shadeSurface, (0, 0))
-                dx = 4 * math.cos(math.radians(self.scrollAngle))
-                dy = 4 * math.sin(math.radians(self.scrollAngle))
-                self.screen.blit(self.shadeSurface, (dx, dy))  ##@@
-                self.scrollAngle = (self.scrollAngle + 3) % 360
-            # end eyecandy section
-            else:
-                self.screen.fill(0)
-                self.screen.blit(self.renderSurface, (80, 0))
-            for i in range(
-                self.selected - self.NUM_OPTIONS, self.selected + self.NUM_OPTIONS
-            ):
-                y = 128 + (i - self.selected) * self.text.font.get_height()
-                if i == self.selected:
-                    self.text.font = self.resources["fonts/info"]
-                else:
-                    self.text.font = self.resources["fonts/info-inactive"]
-                if i >= 0 and i < len(self.levels):
-                    if self.config.getInt("time_" + self.levels[i].title):
-                        time = self.config.getInt("time_" + self.levels[i].title)
-                        minutes, seconds = divmod(time, 60)
-                        self.text.draw(
-                            self.levels[i].title
-                            + " ("
-                            + str(minutes)
-                            + "m"
-                            + str(seconds)
-                            + "s)",
-                            0,
-                            y,
-                        )
-                    else:
-                        self.text.draw(self.levels[i].title, 0, y)
-
-            self.text.font = self.resources["fonts/info"]
-            # self.text.draw("difficulty %s"
-            #               %(self.levels[self.selected].difficulty or "not set"), 0, 268,
-            #               False)
-            self.text.draw("Credits %s" % self.levels[self.selected].credits, 0, 300)
-            if self.levels[self.selected].description:
-                self.text.draw(self.levels[self.selected].description, 0, 400)
+            self.screen.fill(0)
+            self.drawPreview()
+            self.drawList()
+            self.drawInfo()
         else:
             self.screen.fill(0)
             self.text.draw("Error: no levels found!", 0, 0)
+
+    def listRows(self):
+        """How many level names fit down the screen."""
+        return (self.screen.get_height() - 2 * self.MARGIN) // self.text.height
+
+    def firstRow(self):
+        """The level at the top of the list: the selection stays in the
+        middle, but the list doesn't scroll past its ends."""
+        rows = self.listRows()
+        return max(0, min(self.selected - rows // 2, len(self.levels) - rows))
+
+    def drawList(self):
+        text, line, margin = self.text, self.text.height, self.MARGIN
+        rows = self.listRows()
+        width = self.LIST_CHARS * text.width
+        first = self.firstRow()
+        for row, i in enumerate(range(first, min(first + rows, len(self.levels)))):
+            level = self.levels[i]
+            text.font = self.activeFont if i == self.selected else self.inactiveFont
+            y = margin + row * line
+            best = self.config.getInt("time_" + level.title)
+            label = ""
+            if best >= 3600:  # keep it short: no seconds past an hour
+                label = "%dh %02dm" % divmod(best // 60, 60)
+            elif best:
+                label = formatTime(best)
+            room = self.LIST_CHARS - len(label) - (1 if label else 0)
+            text.draw(level.title[:room], margin, y, False)
+            if label:
+                text.draw(label, margin + width - text.getWidth(label), y, False)
+        # The scrollbar: its thumb shows how much of the list is in view,
+        # and where.
+        if len(self.levels) > rows:
+            x, height = margin + width + self.SCROLLBAR - 6, rows * line
+            pygame.draw.rect(
+                self.screen, (60, 52, 40), (x, margin, 6, height), border_radius=3
+            )
+            thumb = max(12, height * rows // len(self.levels))
+            y = margin + (height - thumb) * first // (len(self.levels) - rows)
+            pygame.draw.rect(
+                self.screen, (222, 204, 160), (x, y, 6, thumb), border_radius=3
+            )
+
+    def previewHeight(self):
+        return round(576 * self.previewScale)
+
+    def drawPreview(self):
+        """The level, scaled down, right of the list; it sways a little."""
+        angle, scale = 0, self.previewScale
+        if self.eyecandy:
+            sway = math.sin(math.radians(self.swayAngle))
+            angle, scale = sway, scale * (1 + 0.015 * sway)
+            self.swayAngle = (self.swayAngle + 2) % 360
+        preview = pygame.transform.rotozoom(self.renderSurface, angle, scale)
+        preview.set_colorkey(0)
+        self.screen.blit(
+            preview,
+            (
+                self.columnLeft + (self.columnWidth - preview.get_width()) // 2,
+                self.MARGIN + (self.previewHeight() - preview.get_height()) // 2,
+            ),
+        )
+
+    def drawInfo(self):
+        """The level's credits and description, under the preview."""
+        level = self.levels[self.selected]
+        text, x = self.infoText, self.columnLeft
+        y = self.MARGIN + self.previewHeight() + self.MARGIN
+        text.font = self.activeFont
+        y = text.draw("credits %s" % (level.credits or "unknown"), x, y)
+        if level.description:
+            text.font = self.inactiveFont
+            text.draw(level.description, x, y + 4)
 
     def renderLevel(self, surface):
         level = self.levels[self.selected]
@@ -336,6 +403,7 @@ class LevelSelectState(BaseState):
                     surface.blit(resource, (x * 32, y * 32), (0, 0, 32, 32))
         for sprite in level.sprites:
             v, offset, w, h = None, 0, 32, 32
+            dy = 0  # drawn this far below the tile's top
             x, y = sprite.x, sprite.y
             if sprite.name == "tube":
                 v = "sprites/tube-endings"
@@ -362,7 +430,7 @@ class LevelSelectState(BaseState):
                 w, h = 32, 32
             elif sprite.name == "player":
                 v = "sprites/player-penguin"
-                w, h = 32, 32
+                w, h, dy = 32, 48, -16  # as in the game: 48 tall, from above
                 offset = 4 if sprite.args == "left" else 1
             elif sprite.name in ("walking-enemy", "climbing-enemy"):
                 spl = sprite.args.split(" ", 3)
@@ -395,5 +463,7 @@ class LevelSelectState(BaseState):
                 v = "sprites/ball_b"
             if v:
                 surface.blit(
-                    self.resources["%s" % v], (x * 32, y * 32), (offset * w, 0, w, h)
+                    self.resources["%s" % v],
+                    (x * 32, y * 32 + dy),
+                    (offset * w, 0, w, h),
                 )

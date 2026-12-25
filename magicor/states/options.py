@@ -10,6 +10,7 @@ import warnings
 import pygame
 from pygame.mixer import music
 
+import magicor
 from magicor import Text, gamepad, keys
 from magicor.states import BaseState
 
@@ -151,10 +152,13 @@ class OptionsState(BaseState):
 class MainOptionsState(OptionsState):
     def __init__(self, config, data, screen, previous):
         OptionsState.__init__(self, config, data, screen, previous)
-        self.addOption(
-            BoolOption("fullscreen", config.getBool("fullscreen"), "fullscreen"),
-            self.toggleFullscreen,
-        )
+        # In a browser the page decides about fullscreen (and takes the
+        # escape key for leaving it), so the game doesn't offer its own.
+        if not magicor.IN_BROWSER:
+            self.addOption(
+                BoolOption("fullscreen", config.getBool("fullscreen"), "fullscreen"),
+                self.toggleFullscreen,
+            )
         self.addOption(
             BoolOption("sound", config.getBool("sound"), "sound"), self.toggleSound
         )
@@ -166,11 +170,15 @@ class MainOptionsState(OptionsState):
             self.toggleEyecandy,
         )
         self.addOption(
-            IntOption("sound vol", config.getInt("sound_vol"), "sound_vol", 0, 100),
+            IntOption(
+                "sound vol", config.getInt("sound_vol", 100), "sound_vol", 0, 100
+            ),
             self.changeSoundVol,
         )
         self.addOption(
-            IntOption("music vol", config.getInt("music_vol"), "music_vol", 0, 100),
+            IntOption(
+                "music vol", config.getInt("music_vol", 100), "music_vol", 0, 100
+            ),
             self.changeMusicVol,
         )
         self.addOption(StateOption("keyboard controls", KeyOptionsState))
@@ -220,13 +228,13 @@ class MainOptionsState(OptionsState):
         return True
 
     def changeSoundVol(self):
-        self.resources.soundVol = self.config.getInt("sound_vol")
+        self.resources.soundVol = self.config.getInt("sound_vol", 100)
         if self.config.getBool("sound"):
             self.resources.playSound("samples/menu")
         return True
 
     def changeMusicVol(self):
-        self.resources.musicVol = self.config.getInt("music_vol")
+        self.resources.musicVol = self.config.getInt("music_vol", 100)
         music.set_volume(self.resources.musicVol * 0.01)
         return True
 

@@ -12,7 +12,11 @@ Copyright 2006  Peter Gebauer. Licensed as Public Domain.
 """
 
 import pygame
-from pygame._sdl2 import controller as sdl_controller
+
+try:
+    from pygame._sdl2 import controller as sdl_controller
+except ImportError:  # a pygame built without it, e.g. for the browser
+    sdl_controller = None
 
 BUTTONS = {
     "a": pygame.CONTROLLER_BUTTON_A,
@@ -69,12 +73,13 @@ STICK_AS_DPAD = {
 
 def init():
     pygame.joystick.init()
-    sdl_controller.init()
+    if sdl_controller:
+        sdl_controller.init()
 
 
 def findController():
     """Open the first connected game controller, or return None."""
-    if not sdl_controller.get_init():
+    if not sdl_controller or not sdl_controller.get_init():
         return None
     for i in range(pygame.joystick.get_count()):
         if sdl_controller.is_controller(i):

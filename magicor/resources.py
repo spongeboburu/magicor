@@ -8,8 +8,7 @@ Copyright 2006  Peter Gebauer. Licensed as Public Domain.
 import os
 import warnings
 
-import pygame.image
-import pygame.mixer
+import pygame
 from pygame.mixer import music
 
 from magicor import gamepad, paths
