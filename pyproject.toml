@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "magicor"
+version = "2.0.0.dev0"
+description = "A puzzle game: push, drop and create ice blocks to put out fires."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "LicenseRef-Public-Domain"
+license-files = ["LICENSE"]
+authors = [{ name = "Peter Gebauer" }]
+dependencies = ["pygame-ce>=2.5"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Games/Entertainment :: Puzzle Games",
+]
+
+[project.urls]
+Homepage = "https://github.com/spongeboburu/magicor"
+
+[project.scripts]
+magicor = "magicor.__main__:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.8"]
+
+[tool.setuptools.packages.find]
+include = ["magicor*"]
+
+[tool.setuptools.package-data]
+magicor = ["default.conf", "data/**/*", "editor/editor.conf"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 88
+# Not ported to Python 3 yet (still PyGTK 2).
+extend-exclude = ["magicor/editor"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "W", "I", "UP"]
+ignore = [
+    "F403", "F405",  # 'from pygame.locals import *' is idiomatic pygame
+    "E741",          # short names like 'l' are all over the old code
+    "UP031",         # %-formatting: works fine, converting is just churn
+]
