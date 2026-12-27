@@ -123,7 +123,8 @@ was first hosted on SourceForge and Gitorious, then moved to GitHub. The
 
 - Frederic Wagner: Debian packages, levels and bug fixes.
 - Claudio Canepa: Windows compatibility, levels and bug fixes.
-- Bradley Knockel: level fixes.
+- [Bradley Knockel](https://www.bradleyknockel.com/) contributed level fixes
+  and recorded a [video walkthrough of 75 levels](https://www.youtube.com/playlist?list=PLZr9Wbtug46at5jhAICo6ctHJzpMeWXmH).
 
 ### Special thanks
 
