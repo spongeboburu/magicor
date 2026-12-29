@@ -25,6 +25,7 @@ Homepage = "https://github.com/spongeboburu/magicor"
 
 [project.scripts]
 magicor = "magicor.__main__:main"
+magicor-editor = "magicor.editor.pygame_editor:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.8"]
@@ -33,7 +34,7 @@ dev = ["pytest>=8", "ruff>=0.8"]
 include = ["magicor*"]
 
 [tool.setuptools.package-data]
-magicor = ["default.conf", "data/**/*", "editor/editor.conf"]
+magicor = ["default.conf", "data/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -41,7 +42,8 @@ testpaths = ["tests"]
 [tool.ruff]
 target-version = "py311"
 line-length = 88
-# Not ported to Python 3 yet (still PyGTK 2).
+# Bradley Knockel's editor, kept in its own style so that it's easy to compare
+# with https://github.com/hellpig/magicor.
 extend-exclude = ["magicor/editor"]
 
 [tool.ruff.lint]
