@@ -58,7 +58,22 @@ class Resources:
             return self._level[key]
         elif key in self._resources:
             return self._resources[key]
-        raise ResourceNotFound(key)
+        res = self._loadLevelResource(key)
+        if res is None:
+            raise ResourceNotFound(key)
+        return res
+
+    def _loadLevelResource(self, key):
+        """
+        Load a resource the current level uses from outside its own folder,
+        such as another theme's tiles. Returns None if there is none.
+        """
+        res = self._loadSomething(key, self._loadImage, False)
+        if res is None:
+            res = self._loadSomething(key, self._loadSound, False)
+        if res is not None:
+            self._level[key] = res
+        return res
 
     def get(self, key, default=None):
         if key in self._resources:
@@ -227,7 +242,10 @@ class Resources:
         self._defaultTile = surface
 
     def getTile(self, name):
-        return self.get(name, self._defaultTile)
+        tile = self.get(name)
+        if tile is None:
+            tile = self._loadLevelResource(name)
+        return self._defaultTile if tile is None else tile
 
     def loadLevelData(self):
         ret = []

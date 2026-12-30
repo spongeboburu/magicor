@@ -185,7 +185,9 @@ doesn't recognize as gamepads are ignored.
 The player climbs by itself: walk into an ice block or ledge one block high
 that can't be pushed, and the player climbs on top of it.
 
-You can rebind the keyboard and gamepad controls in the options menu.
+You can rebind the keyboard and gamepad controls in the options menu, except the
+Escape key, which can only be changed in the
+[configuration file](#configuration-file) (`key-escape`).
 
 ## Configuration
 
@@ -242,6 +244,7 @@ for each level (`time_` followed by the level's title, in seconds) and the
 level you last started (`last-level`).
 
 You can also put your own levels in a `levels` folder in your user directory.
+The [level editor guide](editor.md) explains how to make them.
 
 ### Command-line options
 
