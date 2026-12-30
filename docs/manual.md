@@ -37,7 +37,8 @@ towards the fire, eventually hitting it and extinguishing it.*
 
 That is how you push an existing block of ice, but the player can also create
 and destroy ice blocks with the action button. The player can only create and
-destroy ice blocks diagonally *below* itself, on the side it is facing.
+destroy ice blocks diagonally *below* itself, on the side it is facing. Hold the
+action button to keep creating and destroying ice there.
 
 To face the other way without moving, tap the other direction briefly: the
 player turns on the spot. Hold the direction and it walks on after turning.
@@ -90,7 +91,8 @@ into oblivion below the screen.
 
 If the ice you are standing on falls, you fall with it, and you can't walk or
 use ice until you land. The same goes for any fall: once you are falling, you
-are at the mercy of gravity.
+are at the mercy of gravity. If you are making or breaking ice at that moment, you
+finish that first and then fall.
 
 ### Tubes
 

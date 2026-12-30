@@ -8,6 +8,7 @@ import pygame
 import pytest
 from conftest import settle
 
+from magicor.sprites.blocks import Ice
 from magicor.sprites.player import Player
 
 
@@ -45,6 +46,57 @@ def test_push_ice_into_fire(play):
     assert ice.x > start, "the ice block was never pushed"
     assert state.fires.count() == 0, "the fire is still burning"
     assert not player.dead
+
+
+def test_egypt_09_kicks_the_ice_only_once(play, monkeypatch):
+    """The kicked block drops into the pit: it isn't kicked again in mid air."""
+    state = play("egypt/egypt-09.lvl")
+    kicks = []
+    push = Ice.push
+
+    def countingPush(ice, direction):
+        kicks.append(ice.falling)
+        push(ice, direction)
+
+    monkeypatch.setattr(Ice, "push", countingPush)
+    player = state.player
+    state.controls.setKey(pygame.K_RIGHT)
+    for _ in range(100):
+        state.run()
+        if player.falling:
+            break
+    state.controls.unsetKey(pygame.K_RIGHT)
+    assert kicks == [False]
+    assert (player.falling, player.x) == (True, 3 * 32), "didn't reach the pit"
+
+
+@pytest.mark.parametrize("direction", [1, -1])
+def test_falling_ice_beside_the_player_is_waited_for(play, direction):
+    state = play("level-01.lvl")
+    level, player, ice = state.level, state.player, next(iter(state.blocks))
+    for column in range(0, 12):
+        level[column, 10] = "tiles/squares"
+        for row in range(4, 10):
+            level[column, row] = None
+    player.x, player.y, player.direction = 5 * 32, 9 * 32, direction
+    ice.x, ice.y = (5 + direction) * 32, 8 * 32 + 4  # just above the floor
+    ice.rect.topleft = (ice.x, ice.y)
+    ice.falling = True
+    key = pygame.K_RIGHT if direction > 0 else pygame.K_LEFT
+    state.controls.setKey(key)
+    waited = 0  # frames from landing to the kick
+    for _ in range(30):
+        state.run()
+        if ice.falling:
+            assert not ice.moving and not player.pushing, "kicked in mid air"
+        elif player.pushing:
+            break
+        else:
+            waited += 1
+    state.controls.unsetKey(key)
+    assert player.pushing and ice.y == 9 * 32, "not kicked once it had landed"
+    assert waited == 1, "holding the key should kick it as soon as it lands"
+    assert player.x == 5 * 32
 
 
 def test_build_bridge_and_drop_ice_on_fire(play):
@@ -323,8 +375,54 @@ def test_player_falls_in_step_with_the_ice_below(play, drop):
     assert player.x == ice.x
 
 
-def test_falling_ice_cuts_short_making_ice(play):
-    """Level 2: drop the bridge the player stands on; it falls at once."""
+def _ice_per_frame(state, frames):
+    """Run some frames; return whether there is ice at (10, 9) after each."""
+    found = []
+    for _ in range(frames):
+        state.run()
+        found.append(state.blocks.getSpriteAt(10 * 32, 9 * 32, None) is not None)
+    return found
+
+
+def test_holding_action_keeps_making_and_breaking_ice(play):
+    state = play("level-02.lvl")
+    act(state, "goRight", "goRight", "goRight")  # to the end of the ledge
+    state.controls.setKey(pygame.K_SPACE)
+    found = _ice_per_frame(state, 27)
+    state.controls.unsetKey(pygame.K_SPACE)
+    changes = [a for a, b in zip(found, found[1:]) if a != b]
+    assert found[0] and changes == [True, False], "expected make, break, make"
+
+
+def test_tapping_action_makes_ice_once(play):
+    state = play("level-02.lvl")
+    act(state, "goRight", "goRight", "goRight")
+    state.controls.setKey(pygame.K_SPACE)
+    found = _ice_per_frame(state, 3)
+    state.controls.unsetKey(pygame.K_SPACE)
+    assert all(found + _ice_per_frame(state, 30))
+
+
+def test_holding_action_through_a_fall_makes_ice_on_landing(play):
+    state = play("level-01.lvl")
+    player, ice = _stand_on_dropping_ice(state, 3)
+    player.direction = 1
+    state.run()
+    assert player.falling
+    state.controls.setKey(pygame.K_SPACE)  # pressed during the fall
+    for _ in range(60):
+        state.run()
+        beside = state.blocks.getSpriteAt(ice.x + 32, ice.y, None)
+        if not player.falling:
+            break
+        assert beside is None, "made ice while falling"
+    state.controls.unsetKey(pygame.K_SPACE)
+    assert not player.falling and not ice.falling
+    assert beside is not None, "no ice on the frame the player landed"
+
+
+def test_breaking_ice_is_finished_before_falling(play):
+    """Level 2: drop the bridge the player stands on, holding the key."""
     state = play("level-02.lvl")
     act(state, "goRight", "goRight", "goRight")
     for column in (10, 11, 12, 13):
@@ -332,13 +430,112 @@ def test_falling_ice_cuts_short_making_ice(play):
         if column < 13:
             act(state, "goRight")
     act(state, "goLeft", "goLeft")  # on column 11, facing left
-    player = state.player
-    player.manipulateIce()  # destroy column 10: the bridge falls
+    player, start = state.player, state.player.y
     under = state.blocks.getSpriteAt(11 * 32, 9 * 32, None)
+    count = state.blocks.count()
+    state.controls.setKey(pygame.K_SPACE)  # destroy column 10: the bridge falls
     state.run()
-    state.run()
-    assert player.falling and player._animationName == "falling"
-    assert player.y + player.height == under.y
+    assert player.freezing
+    while player.freezing:
+        assert player.y == start, "fell before it was done breaking the ice"
+        state.run()
+    assert under.y > 9 * 32, "the bridge didn't fall"
+    for _ in range(3):  # the held key must not keep the player in the air
+        state.run()
+    state.controls.unsetKey(pygame.K_SPACE)
+    assert player.falling and player.y > start
+    assert state.blocks.count() == count - 1, "made ice in the air"
+
+
+@pytest.mark.parametrize("delay", [0, 4, 8])
+def test_space_10_riding_ice_onto_the_spikes(play, delay):
+    """
+    Ride a block down onto the spikes, make ice to the right on landing and
+    get onto it, leaving two blocks side by side below the spikes.
+    """
+    state = play("space/space-10.lvl")
+    player, blocks = state.player, state.blocks
+    act(state, "goLeft", "goLeft", "goLeft")  # to the edge
+    act(state, "manipulateIce", "goLeft", "manipulateIce")
+    act(state, "goRight", "goRight", "goLeft")
+    act(state, "manipulateIce")  # the far block drops to the floor
+    act(state, "manipulateIce", "goLeft", "manipulateIce", "goLeft", "goRight")
+    assert (player.x, player.y) == (3 * 32, 2 * 32)
+    state.controls.setKey(pygame.K_SPACE)  # break the ice, and keep holding
+    for _ in range(100):
+        state.run()
+        if blocks.getSpriteAt(4 * 32, 9 * 32, None):
+            break
+    else:
+        raise AssertionError("no ice made on landing")
+    for _ in range(delay):
+        state.run()
+    state.controls.setKey(pygame.K_RIGHT)
+    for _ in range(60):
+        state.run()
+        if player.x >= 4 * 32:
+            state.controls.unsetKey(pygame.K_RIGHT)
+            state.controls.unsetKey(pygame.K_SPACE)
+    assert not player.dead
+    assert sorted((b.x // 32, b.y // 32) for b in blocks) == [(3, 10), (4, 10)]
+
+
+@pytest.mark.parametrize("delay", [0, 4, 7])
+def test_space_14_escaping_the_spikes(play, delay):
+    """
+    Near the end: ride the ice onto the spikes, make ice within 8 frames of
+    landing, and leave to the left once the spikes have struck.
+    """
+    state = play("space/space-14.lvl")
+    player, blocks = state.player, state.blocks
+    player.x, player.y, player.direction = 1 * 32, 3 * 32, 1
+    player.rect.topleft = (player.x, player.y)
+    settle(state)
+    act(state, "manipulateIce", "goRight", "manipulateIce", "goRight", "goLeft")
+    assert (player.x, player.y) == (3 * 32, 3 * 32)
+    player.manipulateIce()  # drop onto the spikes
+    for _ in range(60):
+        state.run()
+        if player.y == 4 * 32 and not player.falling:
+            break
+    for _ in range(delay):
+        state.run()
+    player.manipulateIce()
+    assert player.freezing, "too late to make ice"
+    while player.freezing:
+        state.run()
+    assert blocks.getSpriteAt(3 * 32, 5 * 32, None) is None, "the ice didn't break"
+    state.controls.setKey(pygame.K_LEFT)
+    for _ in range(60):
+        state.run()
+        if player.x <= 2 * 32:
+            state.controls.unsetKey(pygame.K_LEFT)
+    assert not player.dead
+    assert player.x == 2 * 32 and player.y > 5 * 32, "didn't get out"
+
+
+@pytest.mark.parametrize("delay", [1, 8, 15])
+def test_snow_10_no_climbing_the_ice_that_falls_past(play, delay):
+    """
+    Break the ice holding up both the bridge and the fire's block: that
+    block must be gone by the time the player lands, not climbed.
+    """
+    state = play("snow/snow-10.lvl")
+    player = state.player
+    act(state, "goRight")
+    assert (player.x, player.y) == (7 * 32, 1 * 32)
+    player.manipulateIce()
+    seen = set()
+    for frame in range(60):
+        if frame == delay:
+            state.controls.setKey(pygame.K_RIGHT)
+        state.run()
+        seen.add(player._animationName)
+        if player.x >= 8 * 32:
+            break
+    state.controls.unsetKey(pygame.K_RIGHT)
+    assert player.x == 8 * 32 and "land-right" in seen
+    assert "jump-right" not in seen, "climbed the falling ice"
 
 
 def _mid_step_on_ice(state, travelled):
