@@ -262,6 +262,7 @@ class Player(PhysicsSprite):
         self.dieX = 0
         self.dieY = 0
         self.freezing = False
+        self._usedIce = False  # was making or breaking ice until just now
         self.direction = 1
         self._deadCounter = 0
         self._finished = False
@@ -296,7 +297,13 @@ class Player(PhysicsSprite):
         with the ice, in step, without input until it lands (as in any
         fall). Falling from the moment the ice does means input in that
         same frame can't start a step any more.
+
+        While making or breaking ice the player stays up until it is done,
+        and only then falls. Levels depend on that: it is what keeps the
+        player above spikes that break the ice it stands on.
         """
+        if self.freezing:
+            return
         if self.dead or self._finished or self.jumping or self.tubed:
             return
         if self._supportedApartFrom(ice):
@@ -311,7 +318,6 @@ class Player(PhysicsSprite):
         self.rect.y = self.y
         if not self.falling:
             self.falling = True
-            self.freezing = False  # a fall cuts short making or breaking ice
             self.pushing = False
             self._turnTimer = 0
             self.eventFalling()
@@ -477,11 +483,20 @@ class Player(PhysicsSprite):
         else:
             self.setAnimation("stand-%s" % side)
 
+    def _fallingIceBeside(self, direction):
+        """
+        Whether ice is falling past on this side. It can't be kicked in mid
+        air, so the player waits for it to land or drop out of the way.
+        """
+        x = self.x + self.width if direction > 0 else self.x - 1
+        blocks = self.blocksGroup.getSprites(x, self.y, 0, self.height, self, Ice)
+        return any(block.falling for block in blocks)
+
     def goLeft(self):
         if self._reverseStep(-1) or not self.canMove():
             return
         if self.direction < 0:
-            if self._readyToStep():
+            if self._readyToStep() and not self._fallingIceBeside(-1):
                 if self.blockedAbove() or (
                     self.blockedLeftAbove() and not self.blockedLeft()
                 ):
@@ -496,7 +511,7 @@ class Player(PhysicsSprite):
         if self._reverseStep(1) or not self.canMove():
             return
         if self.direction > 0:
-            if self._readyToStep():
+            if self._readyToStep() and not self._fallingIceBeside(1):
                 if self.blockedAbove() or (
                     self.blockedRightAbove() and not self.blockedRight()
                 ):
@@ -571,7 +586,9 @@ class Player(PhysicsSprite):
         self.y = (self.y // 32) * 32
 
     def manipulateIce(self):
-        if self.canMove():
+        # Not twice in a row in the air: holding the key would keep the player
+        # there.
+        if self.canMove() and (self.blockedBelow() or not self._usedIce):
             if (
                 self.direction > 0
                 and self.x // 32 < self.level.width - 1
@@ -702,6 +719,7 @@ class Player(PhysicsSprite):
             self.die()
 
     def physics(self):
+        self._usedIce = self.freezing
         turning = self._turnTimer > 0
         if turning:
             self._turnTimer -= 1

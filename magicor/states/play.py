@@ -482,8 +482,8 @@ class PlayState(BaseState):
         elif self.controls.up:
             self.player.goUp()
         elif self.controls.action:
+            # Not cleared: holding the key acts again as soon as the player can.
             self.player.manipulateIce()
-            self.controls.clear()
 
     def run(self):
         self.screen.fill(0)
